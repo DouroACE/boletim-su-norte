@@ -2,7 +2,8 @@
 // Ordem: GROQ_API_KEY (Llama 3.3 70B) → HF_TOKEN (Qwen 2.5 72B, Hugging Face Inference) → texto automático.
 // O modelo recebe APENAS os números já calculados e é instruído a não inventar valores.
 import type { Flag, Level } from "./stats";
-import type { Pattern } from "./local";
+/** Padrão já calculado (texto) que a síntese do topo pode citar. */
+export type Pattern = { id: string; level: "info" | "atencao" | "alerta"; title: string; detail: string };
 import type { Aviso } from "./sources";
 import type { Indicator } from "./su-semana";
 
@@ -160,7 +161,7 @@ export function parseSintese(text: string): string[] {
 /** Sem IA: síntese a partir dos indicadores (os que estão em Atenção ou Alerta, ou a nota de semana estável). */
 function sinteseRegras(indicators: Indicator[]): string[] {
   const sinais = indicators.filter((i) => i.level === "alerta" || i.level === "atencao");
-  return [sinais.length ? `${sinais.length} indicador(es) do SU acima do esperado face às 8 semanas anteriores: ${sinais.map((i) => i.label.toLowerCase()).join("; ")}.` : "Nenhum indicador do SU acima do esperado face às semanas anteriores."];
+  return [sinais.length ? `${sinais.length} indicador(es) acima do esperado face às 8 semanas anteriores: ${sinais.map((i) => i.label).join("; ")}.` : "Nenhum indicador do SU acima do esperado face às semanas anteriores."];
 }
 
 /** Sem IA: uma flag por indicador em Atenção ou Alerta, do pior para o melhor. */
@@ -284,7 +285,7 @@ const NIVEIS: Level[] = ["normal", "atencao", "alerta", "sem-dados"];
 export function validarPedidoFlags(b: unknown): string | null {
   const o = b as { semana?: unknown; indicadores?: unknown };
   if (typeof o.semana !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(o.semana)) return "Semana inválida.";
-  if (!Array.isArray(o.indicadores) || !o.indicadores.length || o.indicadores.length > 12) return "Indicadores em falta ou demasiados.";
+  if (!Array.isArray(o.indicadores) || !o.indicadores.length || o.indicadores.length > 24) return "Indicadores em falta ou demasiados.";
   const ok = o.indicadores.every((i: { id?: unknown; label?: unknown; level?: unknown; detail?: unknown }) =>
     typeof i?.id === "string" && /^su:[a-z0-9]+$/.test(i.id) && typeof i.label === "string" && i.label.length <= 120 &&
     typeof i.detail === "string" && i.detail.length <= 400 && NIVEIS.includes(i.level as Level));
@@ -297,4 +298,44 @@ export function validarPedidoComunicado(b: unknown): string | null {
   if (o.publico !== "populacao" && o.publico !== "interno" && o.publico !== "estrategias") return "Tipo de comunicado inválido.";
   if (typeof o.contexto !== "string" || o.contexto.trim().length < 20 || o.contexto.length > 8000) return "Contexto em falta ou demasiado longo.";
   return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Mapear colunas de um Excel para o catálogo (só nomes, sem valores)  */
+/* ------------------------------------------------------------------ */
+
+export type ColunaParaMapear = { chave: string; folha: string; nome: string; tipo: string };
+
+const MAPA_SYSTEM = `Recebes nomes de colunas de folhas Excel de vigilância da urgência hospitalar e dos cuidados de saúde primários (só os nomes, sem valores)
+e um catálogo de campos no formato «id: descrição (tipo)». Para cada coluna, escolhe o id do catálogo que mede exatamente a mesma coisa;
+se nenhum servir, ou se tiveres dúvidas, usa null. Nunca uses um id que não esteja no catálogo. Responde APENAS com JSON:
+{"mapa":{"<chave da coluna>":"<id ou null>"}}`;
+
+/** Sugestões da IA para as colunas que as regras não reconheceram. Devolve só ids do catálogo; null se a IA falhar. */
+export async function aiMapearColunas(colunas: ColunaParaMapear[], campos: { id: string; rotulo: string; tipo: string }[]): Promise<{ mapa: Record<string, string | null>; model: string } | null> {
+  const catalogo = campos.map((c) => `${c.id}: ${c.rotulo} (${c.tipo})`).join("\n");
+  const lista = colunas.map((c) => `[${c.chave}] folha «${c.folha}» · coluna «${c.nome}» (${c.tipo})`).join("\n");
+  try {
+    const r = await runLLM(`Catálogo:\n${catalogo}\n\nColunas:\n${lista}`, MAPA_SYSTEM, 1500);
+    if (!r) return null;
+    const raw = JSON.parse(r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1)) as { mapa?: Record<string, unknown> };
+    const ids = new Set(campos.map((c) => c.id));
+    const chaves = new Set(colunas.map((c) => c.chave));
+    const mapa: Record<string, string | null> = {};
+    for (const [k, v] of Object.entries(raw.mapa ?? {})) if (chaves.has(k)) mapa[k] = typeof v === "string" && ids.has(v) ? v : null;
+    return { mapa, model: r.model };
+  } catch (e) {
+    console.error("[ai-mapa] falhou:", (e as Error).message);
+    return null;
+  }
+}
+
+/** Pedido de mapeamento: até 150 colunas, só nomes curtos e o tipo. Devolve erro ou null. */
+export function validarPedidoMapa(b: unknown): string | null {
+  const o = b as { colunas?: unknown };
+  if (!Array.isArray(o.colunas) || !o.colunas.length || o.colunas.length > 150) return "Colunas em falta ou demasiadas.";
+  const ok = o.colunas.every((c: { chave?: unknown; folha?: unknown; nome?: unknown; tipo?: unknown }) =>
+    typeof c?.chave === "string" && c.chave.length <= 100 && typeof c.folha === "string" && c.folha.length <= 100 &&
+    typeof c.nome === "string" && c.nome.length <= 200 && ["numero", "texto", "data", "vazio"].includes(c.tipo as string));
+  return ok ? null : "Coluna com formato inválido.";
 }

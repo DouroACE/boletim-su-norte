@@ -464,3 +464,11 @@ label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; 
 .grafico-estudo:first-of-type { border-top: 0; margin-top: 8px; padding-top: 0; }
 .grafico-estudo-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .grafico-estudo-topo h3 { font-size: 18px; }
+
+/* Boletim da semana: zona para largar o Excel e revisão das colunas */
+.zona-largar { border: 2px dashed var(--line); border-radius: var(--radius); padding: 16px; margin: 12px 0; background: var(--surface); min-width: 0; }
+.zona-largar.ativa { border-color: var(--accent); background: var(--accent-soft); }
+.revisao-colunas { margin: 12px 0; }
+.revisao-colunas details { margin-top: 8px; }
+.revisao-colunas select { max-width: 100%; min-height: 40px; }
+.revisao-colunas .uls-table td, .revisao-colunas .uls-table th { white-space: normal; }

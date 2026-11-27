@@ -6,9 +6,8 @@ import { SeriesTabela, pedirPadroes, type IA, type TipoGrafico } from "@/compone
 import { lerStore } from "@/components/relatorios";
 import { lerHistorico } from "@/components/historico";
 import { lerSU } from "@/components/boletim-semana";
-import { tabelaSU } from "@/lib/su-ficheiro";
+import { tabelaDados, VAZIO as SEM_DADOS, type DadosSemana } from "@/lib/dados-semana";
 import { guardar } from "@/lib/partilha";
-import type { LocalRec } from "@/lib/local";
 import { tabelaHistorico, type Historico } from "@/lib/historico";
 import { juntarTabelas, tabelaDePontos, type AggFn, type Period, type Serie } from "@/lib/analise";
 import { normalizarRegisto, type RegistoSemanal } from "@/lib/relatorios";
@@ -55,7 +54,7 @@ const gravarEstudos = (e: Estudo[]): boolean => guardar(CHAVE_ESTUDOS, e);
 export function Workspace({ publicos }: { publicos: SeriePublica[] }) {
   const [registos, setRegistos] = useState<RegistoSemanal[]>([]);
   const [historico, setHistorico] = useState<Historico>({});
-  const [su, setSu] = useState<LocalRec[]>([]);
+  const [su, setSu] = useState<DadosSemana>(SEM_DADOS);
   const [demo, setDemo] = useState(false);
   const [estado, setEstado] = useState("");
   const [graficos, setGraficos] = useState<Grafico[]>(() => [novoGrafico([1, 2])]);
@@ -67,7 +66,7 @@ export function Workspace({ publicos }: { publicos: SeriePublica[] }) {
     setRegistos(l.ok ? Object.values(l.dados) : []);
     setEstudos(lerEstudos());
     setHistorico(lerHistorico().metricas);
-    setSu(lerSU().registos);
+    setSu(lerSU());
   }, []);
 
   // Ordem fixa: semanas, indicadores diários, séries públicas e histórico importado no Boletim. Os estudos guardam as variáveis pelo nome.
@@ -76,7 +75,7 @@ export function Workspace({ publicos }: { publicos: SeriePublica[] }) {
       juntarTabelas([
         { prefixo: "Semana", table: tabelaSemanal(registos) },
         { prefixo: "Diário", table: tabelaDiaria(registos) },
-        { prefixo: "SU", table: tabelaSU(demo ? [] : su) },
+        { prefixo: "SU e CSP", table: tabelaDados(demo ? SEM_DADOS : su) },
         ...publicos.filter((p) => p.pts?.length).map((p) => ({ prefixo: "Público", table: tabelaDePontos(p.nome, p.pts ?? []) })),
         { prefixo: "Histórico", table: tabelaHistorico(historico) },
       ]),

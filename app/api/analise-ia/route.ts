@@ -1,7 +1,8 @@
 // POST /api/analise-ia — recebe só o resumo agregado (sem registos) e devolve a análise da IA.
 // Pedidos: análise geral (sem "tipo"), padrões de um estudo ("padroes"), flags da semana do SU ("flags-su")
-// e rascunhos de comunicados ("comunicado"). Os registos diários nunca chegam aqui.
-import { aiAnalise, aiPadroes, aiFlagsSU, aiComunicado, validarPedidoFlags, validarPedidoComunicado, type AiFlag, type Publico } from "@/lib/ai";
+// rascunhos de comunicados ("comunicado") e mapeamento de colunas de um Excel ("mapear-colunas", só nomes). Os valores nunca chegam aqui.
+import { aiAnalise, aiPadroes, aiFlagsSU, aiComunicado, aiMapearColunas, validarPedidoFlags, validarPedidoComunicado, validarPedidoMapa, type AiFlag, type ColunaParaMapear, type Publico } from "@/lib/ai";
+import { CAMPOS } from "@/lib/dados-semana";
 import type { Indicator } from "@/lib/su-semana";
 import { validarResumoPadroes } from "@/lib/analise";
 
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
 
 const MAX_BYTES = 100 * 1024;
 
-const json = (body: { ok: boolean; text?: string[]; flags?: AiFlag[]; generated?: string; model?: string; error?: string }, status: number) =>
+const json = (body: { ok: boolean; text?: string[]; flags?: AiFlag[]; mapa?: Record<string, string | null>; generated?: string; model?: string; error?: string }, status: number) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 export async function POST(req: Request) {
@@ -36,6 +37,15 @@ export async function POST(req: Request) {
     const b = body as { semana: string; indicadores: Indicator[] };
     const r = await aiFlagsSU(b.indicadores.map(({ id, label, level, detail }) => ({ id, label, level, detail })), b.semana);
     return json({ ok: true, flags: r.flags, text: r.sintese, model: r.model, generated: r.generated }, 200);
+  }
+
+  if (tipo === "mapear-colunas") {
+    const erro = validarPedidoMapa(body);
+    if (erro) return json({ ok: false, error: erro }, 400);
+    const colunas = (body as { colunas: ColunaParaMapear[] }).colunas.map(({ chave, folha, nome, tipo: t }) => ({ chave, folha, nome, tipo: t }));
+    const r = await aiMapearColunas(colunas, CAMPOS.map(({ id, rotulo, tipo: t }) => ({ id, rotulo, tipo: t })));
+    if (!r) return json({ ok: false, error: "IA indisponível neste momento (sem chave configurada ou erro do fornecedor)." }, 503);
+    return json({ ok: true, mapa: r.mapa, model: r.model }, 200);
   }
 
   if (tipo === "comunicado") {

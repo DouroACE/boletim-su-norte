@@ -66,7 +66,7 @@ O `vercel.json` agenda um cron diário (07:00 UTC) para `/api/revalidate`. A rot
 
 ## Boletim da semana (todas as semanas)
 
-Os dados públicos atualizam-se sozinhos. Os do serviço de urgência não são públicos: a equipa carrega no Boletim o Excel de afluência ao SU (uma linha por dia; `lib/su-ficheiro.ts`). O ficheiro é lido e guardado só nesse browser; os dias novos juntam-se aos anteriores. A última semana é comparada com as 8 anteriores (`lib/su-semana.ts`: z ≥ 1 Atenção, z ≥ 2 Alerta) e a IA (`aiFlagsSU`) recebe só esses indicadores agregados, propõe flags e uma síntese; o nível vem sempre das regras. O boletim da semana fica guardado no browser para a página Comunicação.
+Os dados públicos atualizam-se sozinhos. Os da urgência hospitalar (CH) e dos CSP não são públicos: a equipa larga no Boletim o Excel da semana ([modelo](/api/modelo-dados): CH_diario, CH_diagnosticos, CH_internamento por serviço e grupo etário, CSP por grupo etário, CSP_ICPC2). O ficheiro é lido só no browser (`lib/dados-semana.ts`): as regras reconhecem os nomes habituais das colunas (também os do Excel antigo «Afluência ao SU»); para as que sobram, a IA sugere o campo **só a partir dos nomes** (os valores não saem do browser); a equipa revê e confirma. A última semana é comparada com as 8 anteriores (`lib/su-semana.ts`: z ≥ 1 Atenção, z ≥ 2 Alerta) e a IA escreve síntese e flags a partir desses indicadores agregados; o nível vem sempre das regras.
 
 ## Ficheiro semanal da ULSSA
 
@@ -82,6 +82,7 @@ node scripts/selfcheck-uls.mjs        # lógica por ULS, DGS, faixa mensal, ar/p
 node scripts/selfcheck-semanal.mjs    # modelo semanal → Excel → leitura, e tabelas do Workspace
 node scripts/selfcheck-historico.mjs  # padronização das métricas de boletins passados
 node scripts/selfcheck-su-semana.mjs  # indicadores semanais do SU e validação das flags de IA
+node scripts/selfcheck-dados-semana.mjs # modelo, leitura flexível do Excel, agregação e indicadores
 npm run build
 ```
 
