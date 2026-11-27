@@ -322,7 +322,8 @@ export async function aiMapearColunas(colunas: ColunaParaMapear[], campos: { id:
     const ids = new Set(campos.map((c) => c.id));
     const chaves = new Set(colunas.map((c) => c.chave));
     const mapa: Record<string, string | null> = {};
-    for (const [k, v] of Object.entries(raw.mapa ?? {})) if (chaves.has(k)) mapa[k] = typeof v === "string" && ids.has(v) ? v : null;
+    // O modelo às vezes repete a chave com os parênteses retos da lista («[0:1]»).
+    for (const [k0, v] of Object.entries(raw.mapa ?? {})) { const k = k0.replace(/[[\]\s]/g, ""); if (chaves.has(k)) mapa[k] = typeof v === "string" && ids.has(v) ? v : null; }
     return { mapa, model: r.model };
   } catch (e) {
     console.error("[ai-mapa] falhou:", (e as Error).message);
