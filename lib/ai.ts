@@ -320,10 +320,14 @@ export async function aiMapearColunas(colunas: ColunaParaMapear[], campos: { id:
     if (!r) return null;
     const raw = JSON.parse(r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1)) as { mapa?: Record<string, unknown> };
     const ids = new Set(campos.map((c) => c.id));
-    const chaves = new Set(colunas.map((c) => c.chave));
+    // O modelo às vezes responde com «[0:1]» ou com o nome da coluna em vez da chave.
+    const porChave = new Map(colunas.flatMap((c) => [[c.chave, c.chave], [c.nome.trim().toLowerCase(), c.chave]] as [string, string][]));
     const mapa: Record<string, string | null> = {};
-    // O modelo às vezes repete a chave com os parênteses retos da lista («[0:1]»).
-    for (const [k0, v] of Object.entries(raw.mapa ?? {})) { const k = k0.replace(/[[\]\s]/g, ""); if (chaves.has(k)) mapa[k] = typeof v === "string" && ids.has(v) ? v : null; }
+    for (const [k0, v] of Object.entries(raw.mapa ?? {})) {
+      const k = porChave.get(k0.replace(/[[\]]/g, "").trim()) ?? porChave.get(k0.trim().toLowerCase());
+      if (k) mapa[k] = typeof v === "string" && ids.has(v) ? v : null;
+    }
+    if (!Object.keys(mapa).length) console.error("[ai-mapa] sem chaves reconhecidas:", r.text.slice(0, 500));
     return { mapa, model: r.model };
   } catch (e) {
     console.error("[ai-mapa] falhou:", (e as Error).message);
